@@ -1,0 +1,1002 @@
+@{
+    ViewData["Title"] = "Toyota Villahermosa";
+}
+
+@using Microsoft.AspNetCore.Http
+@{
+    var nombreUsuario = Context.Session.GetString("NombreUsuario");
+    var usuariosPermitidos = new List<string> { "jefe102", "analista106" };
+}
+
+@section Styles {
+    <style>
+        /* --- Paleta de Colores Toyota para FullCalendar --- */
+
+        /* Fondo del header de la tarjeta */
+        .card-header {
+            background-color: #000000; /* Negro */
+            color: #FFFFFF; /* Blanco */
+        }
+
+        /* Estilo para los botones del calendario (Mes, Semana, Día) */
+        .fc .fc-button-primary {
+            background-color: #FFFFFF; /* Fondo blanco */
+            border-color: #000000;     /* Borde negro */
+            color: #000000;            /* Texto negro */
+        }
+
+        /* Cambia el fondo y el borde de todos los eventos a negro */
+        /* Permite que los colores de fondo y borde de los eventos sean definidos por el JS de FullCalendar */
+        .fc-event {
+            /* background-color: #000000 !important; */ /* Eliminado para permitir colores dinámicos */
+            /* border-color: #000000 !important; */     /* Eliminado para permitir colores dinámicos */
+            color: #ffffff !important;
+        }
+
+        /* Estilo para el botón activo (el que está seleccionado) y al hacer clic */
+        .fc .fc-button-primary:not(:disabled).fc-button-active,
+        .fc .fc-button-primary:not(:disabled):active {
+            background-color: #EB0A1E; /* Rojo Toyota */
+            border-color: #EB0A1E;
+            color: #FFFFFF;            /* Texto blanco */
+        }
+
+        /* Color de las líneas (bordes) de la cuadrícula del calendario */
+        .fc-theme-standard .fc-scrollgrid,
+        .fc-theme-standard th,
+        .fc-theme-standard td {
+            border-color: #000000; /* Negro */
+        }
+
+        /* Estilo para los nombres de los días de la semana (L, M, etc.) */
+        .fc .fc-col-header-cell-cushion {
+            color: #000000; /* Texto negro */
+            text-decoration: none; /* Asegura que no haya subrayado */
+        }
+
+        /* Estilo para los números de los días en la cuadrícula */
+        .fc .fc-daygrid-day-number {
+            color: #000000; /* Texto negro */
+            text-decoration: none; /* Quita la línea de hipervínculo */
+        }
+        .card-shadow{
+            box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2);
+            transition: 0.3s;
+            cursor: pointer;
+        }
+        .fc-day-has-event {
+            position: relative;
+        }
+        .fc-day-has-event::after {
+            content: '🔴 Ocupado';
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            font-size: 0.7em;
+            color: #d32f2f;
+            font-weight: bold;
+        }
+
+        /* Restablece el estilo de los eventos en las vistas de semana/día al color rojo por defecto */
+        /* Permite que los colores de fondo y borde de los eventos en vistas de tiempo sean definidos por el JS de FullCalendar */
+        .fc-timegrid-event .fc-event-main {
+            /* background-color: #000000 !important; */ /* Eliminado para permitir colores dinámicos */
+            /* border-color: #000000 !important; */     /* Eliminado para permitir colores dinámicos */
+        }
+
+        /* Corrección para la vista de lista: fondo oscuro y texto blanco al hacer hover */
+        .fc .fc-list-event:hover td {
+            background-color: #000000 !important;
+        }
+
+        .fc .fc-list-event:hover td * {
+            color: #ffffff !important;
+        }
+
+        .fc .fc-list-day-text, .fc .fc-list-day-side-text {
+            color: #000000 !important;
+            text-decoration: none;
+            pointer-events: none;
+        }
+
+        /* Cambia el cursor a manita en todos los eventos del calendario */
+        .fc .fc-event {
+            cursor: pointer; !important;
+            transition: background-color: 0.2s ease-in-out;
+        }
+
+        /* Efecto al pasar el cursor (hover) */
+        .fc .fc-list-event:hover td {
+            background-color: #f0f0f0b7 !important;
+            color: #000000 !important;
+        }
+    </style>
+}
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <img src="~/Logo Horizontal Distribuidoras_Tab Positivo.png" alt="Logo Toyota" style="max-height: 30px; width: auto;" onerror="this.style.display='none'">
+        </div>
+        <div>
+            @if (nombreUsuario != null && usuariosPermitidos.Contains(nombreUsuario))
+            {
+                <a asp-controller="CitasEntregas" asp-action="Index" class="btn btn-dark text-white">Citas de Entregas</a>
+            }
+            <a asp-controller="Index" asp-action="Logout" class="btn btn-danger text-white">Cerrar Sesión</a>
+        </div>
+    </div>
+    <div class="card shadow-lg border border-dark">
+        <div class="card-header">
+            <h2 class="card-title text-center">Calendario de Entregas de Unidades Nuevas</h2>
+        </div>
+        <div class="card-body">
+            <div id="calendar"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Contenedor para los Toasts de Bootstrap -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <!-- El Toast se clonará desde esta plantilla -->
+    <div id="toastPlantilla" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header bg-dark text-white">
+            <strong class="me-auto">Nueva Notificación</strong>
+            <small>Ahora</small>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body">
+            <!-- El mensaje de la notificación irá aquí -->
+        </div>
+    </div>
+</div>
+<!-- Modal para Crear Evento -->
+<div class="modal fade" id="eventoModal" tabindex="-1" aria-labelledby="eventoModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="eventoModalLabel">Programar Nueva Entrega</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="formNuevoEvento">
+                    <div class="alert alert-danger text-center" id="errorModal" style="display: none;"></div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <p><strong>Fecha:</strong> <span id="fechaSeleccionada"></span></p>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <p><strong>Hora Inicio:</strong> <span id="horaInicioSeleccionada"></span></p>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <p><strong>Hora Final:</strong> <span id="horaFinalSeleccionada"></span></p>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-dark role="alert">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <strong>Vendedor:</strong> <span id="vendedorNombreCompleto">Cargando...</span>
+                            </div>
+                            <div class="col-md-6">
+                                <strong>Usuario:</strong> <span id="vendedorUsuario">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="fecha" name="fecha" />
+                    <input type="hidden" id="hora" name="hora" />
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="form-floating">
+                                <select class="form-select" id="codigo" name="codigo">
+                                    <option value="" selected disabled>Selecciona un código</option>
+                                </select>
+                                <label for="codigo">Código</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-floating">
+                                <input type="text" class="form-control" id="modelo_unidad" name="modelo_unidad" placeholder="" disabled>
+                                <label for="modelo_unidad">Modelo de la Unidad</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="form-floating">
+                                <input type="text" class="form-control" id="vin" name="vin" placeholder="" maxlength="17" 
+                                style="text-transform> uppercase">
+                                <label for="vin">VIN</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-floating">
+                                <select class="form-select" id="sala" name="sala">
+                                    <option value="" selected disabled>Selecciona una sala</option>
+                                </select>
+                                <label for="sala">Sala</label>
+                            </div>
+                        </div>
+                    </div>
+                    <hr class="mt-0">
+                    <div class="row">
+                        <div class="col-md-4 mb-3 form-floating">
+                            <input type="text" class="form-control" id="nombre" name="nombre" placeholder="">
+                            <label for="nombre" class="ms-2">Nombre</label>
+                        </div>
+                        <div class="col-md-4 mb-3 form-floating">
+                            <input type="text" class="form-control" id="apellido_paterno" name="apellido_paterno" placeholder="">
+                            <label for="apellido_paterno" class="ms-2">Apellido Paterno</label>
+                        </div>
+                        <div class="col-md-4 mb-3 form-floating">
+                            <input type="text" class="form-control" id="apellido_materno" name="apellido_materno" placeholder="">
+                            <label for="apellido_materno" class="ms-2">Apellido Materno</label>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark text-white" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-dark text-white" id="btnGuardarEvento">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Modal para Ver Detalles del Evento -->
+<div class="modal fade" id="detalleModal" tabindex="-1" aria-labelledby="detalleModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="detalleModalLabel">Detalles de la Entrega</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="detalleContenido">
+                    <!-- El contenido se cargará aquí dinámicamente -->
+                    <p>Cargando detalles...</p>
+                </div>
+                <div id="edicionContenido" style="display:none;">
+                    <div class="row">
+                        <div class="col-md-6 mb-3 form-floating">
+                            <input type="date" class="form-control" id="editFecha" placeholder="">
+                            <label for="editFecha" class="form-label">Nueva Fecha</label>
+                        </div>
+                        <div class="col-md-6 mb-3 form-floating">
+                            <input type="time" class="form-control" id="editHora" placeholder="">
+                            <label for="editHora" class="form-label">Nueva Hora</label>
+                        </div>
+                    </div>
+                </div>
+                <div id="jefeComentarioContenido" class="mt-3" style="display:none;">
+                    <label for="jefeComentarioTextarea" class="form-label">Motivo del rechazo:</label>
+                    <textarea class="form-control" id="jefeComentarioTextarea" rows="3" placeholder="Escribe aquí por qué no se aprueba la cita..."></textarea>
+                </div>
+                <div class="alert alert-danger text-center" id="errorDetalleModal" style="display: none;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark text-white" data-bs-dismiss="modal">Cerrar</button>
+                <!-- Este botón solo se mostrará si el usuario es el analista106 -->
+                <button type="button" class="btn btn-dark text-white" id="btnConfirmar" style="display:none;">Confirmar entrega</button>
+                <!-- Estos botones solo se mostrarán si el usuario es el creador -->
+                <button type="button" class="btn btn-danger text-white" id="btnCancelarCita" style="display:none;">Cancelar Cita</button>
+                <!-- Este botón solo se mostrará si el usuario es el creador y no fue aprobada la cita-->
+                <button type="button" class="btn btn-dark text-white" id="btnGuardar" style="display:none;">Guardar</button>
+                <button type="button" class="btn btn-dark text-white" id="btnEditar" style="display:none;">Editar Fecha/Hora</button>
+                <button type="button" class="btn btn-dark text-white" id="btnGuardarCambios" style="display:none;">Guardar Cambios</button>
+                <!-- Botones para el Jefe -->
+                <button type="button" class="btn btn-dark text-white" id="btnAprobarJefe" style="display:none;">Aprobar</button>
+                <button type="button" class="btn btn-danger text-white" id="btnNoAprobarJefe" style="display:none;">No Aprobar</button>
+                <button type="button" class="btn btn-dark text-white" id="btnGuardarComentarioJefe" style="display:none;">Guardar Comentario</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Cancelar Cita -->
+<div class="modal fade" id="cancelarModal" tabindex="-1" aria-labelledby="cancelarModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="cancelarModalLabel">Cancelar Cita de Entrega</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="formCancelarCita">
+                    <input type="hidden" id="cancelarEventoId" />
+                    <div class="mb-3">
+                        <label for="motivoCancelacion" class="form-label">Por favor, escribe el motivo de la cancelación:</label>
+                        <textarea class="form-control" id="motivoCancelacion" rows="3" required></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark text-white" id="btnConfirmarCancelacion">Confirmar Cancelación</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.14/index.global.min.js'></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var calendarEl = document.getElementById('calendar');
+            var eventoModal = new bootstrap.Modal(document.getElementById('eventoModal'));
+            var detalleModal = new bootstrap.Modal(document.getElementById('detalleModal'));
+            var cancelarModal = new bootstrap.Modal(document.getElementById('cancelarModal'));
+            var selectCodigo = document.getElementById('codigo');
+            var inputModelo = document.getElementById('modelo_unidad');
+            var inputVin = document.getElementById('vin');
+            var selectSala = document.getElementById('sala');
+
+            var calendar = new FullCalendar.Calendar(calendarEl, {
+                // --- Barra de herramientas del calendario ---
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
+                },
+                buttonText: {
+                    today:    'Hoy',
+                    month:    'Mes',
+                    week:     'Semana',
+                    day:      'Día',
+                    list:     'Lista'
+                },
+                initialView: 'dayGridMonth', // Vista inicial
+                locale: 'es', // Idioma en español
+                navLinks: true, // Permite hacer clic en los días/semanas para navegar
+                selectable: true, // Permite seleccionar fechas/horas
+                editable: false, // Deshabilitamos arrastrar y soltar
+                dayMaxEvents: true, // Muestra un "+n" si hay muchos eventos
+
+                // Permite al usuario seleccionar un horario aunque ya haya un evento.
+                selectOverlap: true,
+
+                slotDuration: '00:15:00', // Intervalos de 15 minutos
+
+                // --- Horarios de atención y selección ---
+                businessHours: [ // Resalta los horarios disponibles
+                    {
+                        daysOfWeek: [1, 2, 3, 4, 5], // Lunes a Viernes
+                        startTime: '09:00',
+                        endTime: '20:00' // Cierre a las 20:00, permite seleccionar hasta las 19:00
+                    },
+                    {
+                        daysOfWeek: [6], // Sábado
+                        startTime: '09:00',
+                        endTime: '17:00' // Cierre a las 17:00, permite seleccionar hasta las 16:00
+                    },
+                    {
+                        daysOfWeek: [0], // Domingo
+                        startTime: '10:00',
+                        endTime: '17:00' // Cierre a las 17:00, permite seleccionar hasta las 16:00
+                    }
+                ],
+                selectConstraint: 'businessHours', // Solo permite seleccionar dentro de los businessHours
+                slotMinTime: '09:00:00', // Hora mínima visible en vistas de tiempo
+                slotMaxTime: '20:01:00', // Hora máxima visible en vistas de tiempo (se añade 1 min para que se vea la línea de las 20:00)
+
+                // --- Carga de eventos desde la base de datos ---
+                events: '/Calendario/GetEventos',
+
+                // --- Se ejecuta después de que cada celda de día se renderiza ---
+                dayCellDidMount: function(info) {
+                    // Esta es una forma más robusta de asegurar que los marcadores se apliquen
+                    // cada vez que el calendario cambia de vista (mes, semana, etc.)
+                    fetch('/Calendario/GetFechasOcupadas')
+                        .then(response => response.json())
+                        .then(fechasOcupadas => {
+                            if (fechasOcupadas.includes(info.dateStr)) {
+                                info.el.classList.add('fc-day-has-event');
+                            }
+                        });
+                },
+
+                // --- Se ejecuta después de que cada evento se renderiza ---
+                eventDidMount: function(info) {
+                    // Lógica para aplicar el color de fondo a la fila completa en la vista de lista
+                    if (info.view.type.startsWith('list')) {
+                        const eventColor = info.event.backgroundColor;
+                        if (eventColor) {
+                            // Aplicar el color de fondo a la fila (<tr>) del evento
+                            info.el.style.backgroundColor = eventColor;
+                            // Asegurar que el texto sea blanco para legibilidad
+                            info.el.style.color = '#ffffff';
+
+                            // Asegurar que todos los elementos de texto dentro de la fila también sean blancos
+                            info.el.querySelectorAll('td').forEach(td => {
+                                td.style.color = '#ffffff';
+                                td.querySelectorAll('*').forEach(child => {
+                                    child.style.color = '#ffffff';
+                                });
+                            });
+                            // Opcional: Hacer transparente el punto de color original si la fila completa ya tiene color
+                            const graphicDot = info.el.querySelector('.fc-list-event-graphic .fc-event-dot');
+                            if (graphicDot) graphicDot.style.backgroundColor = 'transparent';
+                        }
+                    }
+                },
+
+                // --- Acción al hacer clic en una fecha (en vista de mes) ---
+                dateClick: function(info) {
+                    // Si estamos en la vista de mes, cambia a la vista de día para seleccionar la hora
+                    if (calendar.view.type === 'dayGridMonth') {
+                        calendar.changeView('timeGridDay', info.dateStr);
+                    }
+                },
+
+                // --- Acción al seleccionar una fecha/hora ---
+                select: function (info) {
+                    // Limpiar formulario y errores previos
+                    document.getElementById('formNuevoEvento').reset();
+                    document.getElementById('errorModal').style.display = 'none';
+
+                    // --- INICIO DE VALIDACIÓN DE HORA DE CIERRE ---
+                    // Calculamos la hora de finalización de la cita (1 hora después del inicio)
+                    const horaFinCita = new Date(info.start.getTime() + (60 * 60 * 1000));
+                    const diaSemana = info.start.getDay(); // 0=Domingo, 1=Lunes, ..., 6=Sábado
+
+                    // Verificamos si la hora de fin de la cita excede la hora de cierre del día
+                    const esLunesAViernes = diaSemana >= 1 && diaSemana <= 5;
+                    const esSabado = diaSemana === 6;
+                    const esDomingo = diaSemana === 0;
+
+                    if ((esLunesAViernes && horaFinCita.getHours() >= 20 && horaFinCita.getMinutes() > 0) ||
+                        ((esSabado || esDomingo) && horaFinCita.getHours() >= 17 && horaFinCita.getMinutes() > 0)) {
+                        // Si la selección no es válida, no hacemos nada (no se abre la modal).
+                        return;
+                    }
+                    // --- FIN DE VALIDACIÓN DE HORA DE CIERRE ---
+
+                    document.getElementById('formNuevoEvento').reset();
+                    document.getElementById('errorModal').style.display = 'none';
+
+                    // Formatear fecha y hora para mostrarlas y enviarlas
+                    var fecha = info.start;
+                    var fechaFin = new Date(fecha.getTime() + (60 * 60 * 1000)); // Añade 1 hora para la hora final
+                    var fechaFormatoYMD = fecha.getFullYear() + '-' + ('0' + (fecha.getMonth() + 1)).slice(-2) + '-' + ('0' + fecha.getDate()).slice(-2);
+                    var horaFormato24 = ('0' + fecha.getHours()).slice(-2) + ':' + ('0' + fecha.getMinutes()).slice(-2) + ':00';
+
+                    // Rellenar los campos del modal
+                    document.getElementById('fechaSeleccionada').innerText = fecha.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                    document.getElementById('horaInicioSeleccionada').innerText = fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                    document.getElementById('horaFinalSeleccionada').innerText = fechaFin.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                    document.getElementById('fecha').value = fechaFormatoYMD;
+                    document.getElementById('hora').value = horaFormato24;
+
+                    // Mostrar la ventana modal
+                    eventoModal.show();
+                },
+
+                // --- Acción al hacer clic en un evento existente ---
+                eventClick: function(info) {
+                    // Prevenir la acción por defecto (navegar a una URL si la hay)
+                    info.jsEvent.preventDefault();
+
+                    const eventoId = info.event.id;
+                    const creatorId = info.event.extendedProps.creatorId;
+                    const currentUserId = vendedorInfo.usuarioId; // Asumimos que vendedorInfo ya está cargado
+
+                    // Mostrar/ocultar botones de edición
+                    const btnEditar = document.getElementById('btnEditar');
+                    const btnCancelarCita = document.getElementById('btnCancelarCita');
+                    const btnGuardarCambios = document.getElementById('btnGuardarCambios');
+                    if (creatorId === currentUserId) {
+                        // Ocultar el botón de guardar por defecto
+                        document.getElementById('btnGuardar').style.display = 'none';
+
+                        // Mostrar botones de edición y cancelación
+                        btnEditar.style.display = 'inline-block';
+                        btnCancelarCita.style.display = 'inline-block';
+                        btnGuardarCambios.style.display = 'none'; // Ocultar al inicio
+                    } else {
+                        btnEditar.style.display = 'none';
+                        btnCancelarCita.style.display = 'none';
+                        btnGuardarCambios.style.display = 'none';
+                        document.getElementById('btnGuardar').style.display = 'none';
+                    }
+                    document.getElementById('edicionContenido').style.display = 'none'; // Ocultar campos de edición
+                    document.getElementById('jefeComentarioContenido').style.display = 'none'; // Ocultar campo comentario jefe
+                    document.getElementById('btnAprobarJefe').style.display = 'none';
+                    document.getElementById('btnNoAprobarJefe').style.display = 'none';
+                    document.getElementById('btnGuardarComentarioJefe').style.display = 'none';
+
+
+                    // Cargar detalles del evento
+                    fetch(`/Calendario/GetDetalleEntrega?id=${eventoId}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            const contenido = `
+                                <p><strong>Vendedor:</strong> ${data.vendedor.nombreCompleto}</p>
+                                <hr>
+                                <p><strong>Cliente:</strong> ${data.cliente.nombre} ${data.cliente.apellido_paterno} ${data.cliente.apellido_materno}</p>
+                                <p><strong>Fecha Agendada:</strong> ${new Date(data.unidad.fecha + 'T' + data.unidad.hora).toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                                <p><strong>Hora Agendada:</strong> ${new Date(data.unidad.fecha + 'T' + data.unidad.hora).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</p>
+                                <hr>
+                                <p><strong>Unidad:</strong> ${data.unidad.modelo}</p>
+                                <p><strong>VIN:</strong> ${data.unidad.vin}</p>
+                                <p><strong>Sala de Entrega:</strong> Sala ${data.unidad.sala}</p>
+                                ${data.rejectionComment ? `<hr><p><strong>Motivo de Rechazo:</strong> <span class="text-danger">${data.rejectionComment}</span></p>` : ''}
+                                ${data.cancellationReason ? `<hr><p><strong>Motivo de Cancelación:</strong> <span class="text-danger">${data.cancellationReason}</span></p>` : ''}
+                            `;
+                            document.getElementById('detalleContenido').innerHTML = contenido;
+
+                            // --- Lógica para mostrar el botón de "Guardar" (Reenviar) ---
+                            if (data.rejectionComment && creatorId === currentUserId) {
+                                const btnGuardar = document.getElementById('btnGuardar');
+                                btnGuardar.style.display = 'inline-block';
+                                btnGuardar.dataset.eventoId = eventoId; // Guardamos el ID para usarlo
+                            }
+
+                            // --- Lógica para mostrar el botón de "Confirmar" del Analista ---
+                            const btnConfirmar = document.getElementById('btnConfirmar');
+                            if ("@nombreUsuario" === "analista106" && !data.isConfirmed) {
+                                btnConfirmar.style.display = 'inline-block';
+                                btnConfirmar.dataset.eventoId = eventoId;
+                            } else {
+                                btnConfirmar.style.display = 'none';
+                            }
+                            // Rellenar campos de edición por si se usan
+
+                            // --- Lógica para mostrar botones de "Aprobar/No Aprobar" del Jefe ---
+                            // Una cita está pendiente si su color es negro (recién creada)
+                            // o gris (reenviada después de un rechazo).
+                            const esPendienteDeAprobacion = info.event.backgroundColor === '#000000' || info.event.backgroundColor === '#6c757d';
+                            if ("@nombreUsuario" === "jefe102" && esPendienteDeAprobacion) {
+                                const btnAprobarJefe = document.getElementById('btnAprobarJefe');
+                                const btnNoAprobarJefe = document.getElementById('btnNoAprobarJefe');
+                                btnAprobarJefe.style.display = 'inline-block';
+                                btnNoAprobarJefe.style.display = 'inline-block';
+                                btnAprobarJefe.dataset.eventoId = eventoId;
+                                btnNoAprobarJefe.dataset.eventoId = eventoId;
+                            }
+                            document.getElementById('editFecha').value = data.unidad.fecha;
+                            document.getElementById('editHora').value = data.unidad.hora;
+
+                            // Guardar el ID del evento en el botón de cancelar para usarlo después
+                            document.getElementById('btnCancelarCita').dataset.eventoId = eventoId;
+
+                            // Guardar también el ID en el botón de guardar cambios
+                            document.getElementById('btnGuardarCambios').dataset.eventoId = eventoId;
+
+                            detalleModal.show();
+                        })
+                        .catch(error => {
+                            console.error('Error al cargar detalles del evento:', error);
+                            const errorDiv = document.getElementById('errorDetalleModal');
+                            errorDiv.innerText = 'No se pudieron cargar los detalles de la cita.';
+                            errorDiv.style.display = 'block';
+                            detalleModal.show();
+                        });
+                }
+            });
+
+            calendar.render();
+
+            // --- Lógica para obtener datos del vendedor ---
+            let vendedorInfo = {};
+            let jefeId = null; // Variable para almacenar el ID del jefe
+            function cargarInfoVendedor() {
+                fetch('/Calendario/GetVendedorInfo')
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            vendedorInfo = data;
+                            vendedorInfo.usuarioId = @(Context.Session.GetInt32("UsuarioId") ?? 0); // Añadir ID de usuario
+                            document.getElementById('vendedorNombreCompleto').innerText = data.nombreCompleto;
+                            document.getElementById('vendedorUsuario').innerText = data.nombreUsuario;
+                        }
+                    })
+                    .catch(error => console.error('Error al cargar datos del vendedor:', error));
+            }
+            // Cargar los datos del vendedor al iniciar la página
+            cargarInfoVendedor();
+
+            // --- Nueva función para obtener el ID del jefe desde el servidor ---
+            function obtenerIdJefe() {
+                fetch('/Calendario/GetJefeId')
+                    .then(response => {
+                        if (!response.ok) throw new Error('Usuario jefe no encontrado.');
+                        return response.json();
+                    })
+                    .then(data => {
+                        jefeId = data.id; // Guardamos el ID en nuestra variable
+                    })
+                    .catch(error => console.error('Error al obtener ID del jefe:', error.message));
+            }
+            // Llamamos a la función al cargar la página
+            obtenerIdJefe();
+
+
+            // --- Lógica para poblar el select de Códigos ---
+            function cargarUnidadesDisponibles() {
+                fetch('/Calendario/GetUnidadesDisponibles')
+                    .then(response => response.json())
+                    .then(unidades => {
+                        // Limpiar opciones existentes (excepto la primera)
+                        while (selectCodigo.options.length > 1) {
+                            selectCodigo.remove(1);
+                        }
+
+                        // Guardar los datos para usarlos después
+                        selectCodigo.unidadesData = unidades;
+
+                        // Añadir cada unidad como una opción
+                        unidades.forEach(unidad => {
+                            var option = document.createElement('option');
+                            option.value = unidad.codigo;
+                            option.textContent = unidad.codigo;
+                            selectCodigo.appendChild(option);
+                        });
+                    })
+                    .catch(error => console.error('Error al cargar las unidades:', error));
+            }
+
+            // Cargar las unidades cuando la página esté lista
+            cargarUnidadesDisponibles();
+
+            // --- Lógica para poblar el select de Salas ---
+            function cargarSalasDisponibles() {
+                fetch('/Calendario/GetSalasDisponibles')
+                    .then(response => response.json())
+                    .then(salas => {
+                        // Limpiar opciones existentes (excepto la primera)
+                        while (selectSala.options.length > 1) {
+                            selectSala.remove(1);
+                        }
+
+                        // Añadir cada sala como una opción
+                        salas.forEach(sala => {
+                            var option = document.createElement('option');
+                            option.value = sala.id;
+                            option.textContent = sala.nombre;
+                            selectSala.appendChild(option);
+                        });
+                    })
+                    .catch(error => console.error('Error al cargar las salas:', error));
+            }
+            cargarSalasDisponibles();
+
+            // --- Lógica para autocompletar campos al seleccionar un código ---
+            selectCodigo.addEventListener('change', function() {
+                var selectedCodigo = this.value;
+                // Buscar la unidad correspondiente en los datos guardados
+                var unidadSeleccionada = selectCodigo.unidadesData.find(u => u.codigo == selectedCodigo);
+
+                if (unidadSeleccionada) {
+                    inputModelo.value = unidadSeleccionada.modelo_unidad || '';
+                    inputVin.value = unidadSeleccionada.vin || '';
+                }
+            });
+
+            // Lógica para el botón de editar
+            document.getElementById('btnEditar').addEventListener('click', function() {
+                document.getElementById('edicionContenido').style.display = 'block';
+                document.getElementById('btnEditar').style.display = 'none';
+                document.getElementById('btnGuardarCambios').style.display = 'inline-block';
+            });
+
+            // Lógica para el botón de cancelar cita
+            document.getElementById('btnCancelarCita').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId; // Obtenemos el ID del evento desde el botón
+                document.getElementById('cancelarEventoId').value = eventoId; // Lo guardamos en el campo oculto de la nueva modal
+                document.getElementById('motivoCancelacion').value = ''; // Limpiamos el textarea
+                cancelarModal.show(); // Mostramos la modal de cancelación encima de la de detalles
+            });
+
+            // Nueva lógica para el botón "Confirmar Cancelación" en la nueva modal
+            document.getElementById('btnConfirmarCancelacion').addEventListener('click', function() {
+                const eventoId = document.getElementById('cancelarEventoId').value;
+                const motivo = document.getElementById('motivoCancelacion').value.trim();
+
+                if (motivo === "") {
+                    alert("Por favor, escribe el motivo de la cancelación.");
+                    return;
+                }
+
+                fetch(`/Calendario/CancelarEntrega/${eventoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ comentario: motivo })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        cancelarModal.hide();
+                        detalleModal.hide(); // Cerramos también la modal de detalles que quedó detrás
+                        calendar.refetchEvents(); // Recargar el calendario para ver el cambio de color
+                        cargarUnidadesDisponibles(); // La unidad vuelve a estar disponible
+                        alert(data.message);
+                    } else {
+                        alert(data.message || 'Ocurrió un error al cancelar la cita.');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error al cancelar la cita:', error);
+                    alert('Error de conexión al intentar cancelar la cita.');
+                });
+            });
+
+            // Lógica para el botón de guardar cambios
+            document.getElementById('btnGuardarCambios').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId;
+                const nuevaFecha = document.getElementById('editFecha').value;
+                const nuevaHora = document.getElementById('editHora').value;
+
+                if (!nuevaFecha || !nuevaHora) {
+                    alert('Debe seleccionar una nueva fecha y hora.');
+                    return;
+                }
+
+                const datosActualizacion = {
+                    fecha: nuevaFecha,
+                    hora: nuevaHora + ':00' // Aseguramos el formato HH:mm:ss
+                };
+
+                fetch(`/Calendario/ActualizarEntrega?id=${eventoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(datosActualizacion)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        detalleModal.hide();
+                        calendar.refetchEvents(); // Recargar el calendario para ver el cambio
+                        alert(data.message);
+                    } else {
+                        const errorDiv = document.getElementById('errorDetalleModal');
+                        errorDiv.innerText = data.message || 'Ocurrió un error al guardar los cambios.';
+                        errorDiv.style.display = 'block';
+                    }
+                })
+                .catch(error => console.error('Error al actualizar la cita:', error));
+            });
+
+
+            // --- Lógica para guardar el nuevo evento ---
+            document.getElementById('btnGuardarEvento').addEventListener('click', function () {
+                var form = document.getElementById('formNuevoEvento');
+                if (!form.checkValidity()) {
+                    form.reportValidity();
+                    return;
+                }
+
+                // Creamos un objeto que coincida con la estructura del ViewModel que espera el controlador
+                var entregaCompleta = {
+                    Unidad: {
+                        fecha: document.getElementById('fecha').value,
+                        hora: document.getElementById('hora').value,
+                        modelo_unidad: document.getElementById('modelo_unidad').value,
+                        vin: document.getElementById('vin').value,
+                        codigo: parseInt(document.getElementById('codigo').value, 10),
+                        sala: parseInt(document.getElementById('sala').value, 10)
+                    },
+                    Cliente: {
+                        nombre: document.getElementById('nombre').value,
+                        apellido_paterno: document.getElementById('apellido_paterno').value,
+                        apellido_materno: document.getElementById('apellido_materno').value
+                    }
+                };
+
+                // Apuntamos a la nueva acción del controlador
+                fetch('/Calendario/CrearEntregaCompleta', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        // Si usas AntiForgeryToken, necesitarías añadir el token aquí
+                    },
+                    body: JSON.stringify(entregaCompleta)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        eventoModal.hide(); // Ocultar modal
+                        calendar.refetchEvents(); // Recargar los eventos (esto re-ejecutará dayCellDidMount)
+                        cargarUnidadesDisponibles(); // Volver a cargar la lista de unidades disponibles
+                        // La lógica de notificación ahora se maneja en el backend.
+                        // Opcional: Mostrar una notificación de éxito
+                    } else {
+                        // Mostrar error en la modal
+                        var errorDiv = document.getElementById('errorModal');
+                        errorDiv.innerText = data.message || 'Ocurrió un error al guardar.';
+                        errorDiv.style.display = 'block';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    var errorDiv = document.getElementById('errorModal');
+                    errorDiv.innerText = 'Error de conexión con el servidor.';
+                    errorDiv.style.display = 'block';
+                });
+            });
+
+            // --- Lógica para el botón "Guardar" del vendedor (Reenviar para aprobación) ---
+            document.getElementById('btnGuardar').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId;
+                if (!eventoId) return;
+
+                if (confirm('¿Estás seguro de que has corregido la información y deseas reenviar la cita para su aprobación?')) {
+                    this.disabled = true;
+                    this.textContent = 'Enviando...';
+
+                    fetch(`/CitasEntregas/ReenviarParaAprobacion/${eventoId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert(data.message);
+                            detalleModal.hide();
+                            calendar.refetchEvents();
+                        } else {
+                            alert(data.message || 'Ocurrió un error al reenviar la cita.');
+                        }
+                        this.disabled = false;
+                        this.textContent = 'Guardar';
+                    })
+                    .catch(err => console.error('Error al reenviar:', err));
+                }
+            });
+
+            // --- Lógica para el botón "Confirmar" del analista en la modal ---
+            document.getElementById('btnConfirmar').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId;
+                if (!eventoId) return;
+
+                if (confirm('¿Estás seguro de que deseas confirmar esta entrega? Se notificará al vendedor.')) {
+                    this.disabled = true;
+                    this.textContent = 'Confirmando...';
+
+                    fetch(`/CitasEntregas/ConfirmarEntrega/${eventoId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert(data.message);
+                            detalleModal.hide();
+                            calendar.refetchEvents(); // Recargar para que el analista ya no la vea
+                        } else {
+                            alert(data.message || 'Ocurrió un error al confirmar la cita.');
+                        }
+                        this.disabled = false;
+                        this.textContent = 'Confirmar entrega';
+                    })
+                    .catch(err => console.error('Error al confirmar:', err));
+                }
+            });
+
+            // --- Lógica para botones del Jefe en la Modal ---
+            document.getElementById('btnAprobarJefe').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId;
+                if (!eventoId) return;
+
+                this.disabled = true;
+                this.textContent = 'Aprobando...';
+
+                fetch(`/CitasEntregas/AprobarCita?id=${eventoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(data.message);
+                        detalleModal.hide();
+                        calendar.refetchEvents();
+                    } else {
+                        alert(data.message || 'Error al aprobar la cita.');
+                    }
+                    this.disabled = false;
+                    this.textContent = 'Aprobar';
+                })
+                .catch(err => console.error('Error al aprobar desde modal:', err));
+            });
+
+            document.getElementById('btnNoAprobarJefe').addEventListener('click', function() {
+                document.getElementById('jefeComentarioContenido').style.display = 'block';
+                document.getElementById('jefeComentarioTextarea').focus();
+                document.getElementById('btnAprobarJefe').style.display = 'none';
+                this.style.display = 'none';
+                document.getElementById('btnGuardarComentarioJefe').style.display = 'inline-block';
+                document.getElementById('btnGuardarComentarioJefe').dataset.eventoId = this.dataset.eventoId;
+            });
+
+            document.getElementById('btnGuardarComentarioJefe').addEventListener('click', function() {
+                const eventoId = this.dataset.eventoId;
+                const comentario = document.getElementById('jefeComentarioTextarea').value.trim();
+
+                if (!eventoId) return;
+                if (comentario === "") {
+                    alert("Por favor, escribe un comentario explicando el motivo del rechazo.");
+                    return;
+                }
+
+                this.disabled = true;
+                this.textContent = 'Guardando...';
+
+                fetch(`/CitasEntregas/RechazarCita/${eventoId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ comentario: comentario })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(data.message);
+                        detalleModal.hide();
+                        calendar.refetchEvents();
+                    } else {
+                        alert(data.message || 'Error al guardar el comentario.');
+                    }
+                    this.disabled = false;
+                    this.textContent = 'Guardar Comentario';
+                });
+            });
+            
+            // --- INICIO: Lógica para Notificaciones Toast ---
+            // Función para enviar una notificación al servidor
+            function enviarNotificacion(mensaje, usuarioDestinoId) {
+                fetch('/Calendario/CrearNotificacion', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mensaje: mensaje, id_usuario: usuarioDestinoId })
+                }).catch(error => console.error('Error al enviar notificación:', error));
+            }
+
+            // Función para mostrar un toast
+            function mostrarToast(mensaje) {
+                const toastContainer = document.querySelector('.toast-container');
+                const toastPlantilla = document.getElementById('toastPlantilla');
+
+                // Clonar la plantilla del toast
+                const nuevoToastEl = toastPlantilla.cloneNode(true);
+                nuevoToastEl.removeAttribute('id'); // Quitar el id para no tener duplicados
+                nuevoToastEl.querySelector('.toast-body').textContent = mensaje;
+
+                // Añadir el nuevo toast al contenedor
+                toastContainer.appendChild(nuevoToastEl);
+
+                // Crear una nueva instancia de Bootstrap Toast y mostrarla
+                const toast = new bootstrap.Toast(nuevoToastEl);
+                toast.show();
+
+                // Limpiar el toast del DOM después de que se oculte
+                nuevoToastEl.addEventListener('hidden.bs.toast', function () {
+                    nuevoToastEl.remove();
+                });
+            }
+
+            // Función para verificar si hay notificaciones nuevas (polling)
+            function verificarNotificaciones() {
+                fetch('/Calendario/GetNotificacionesNoLeidas')
+                    .then(response => response.json())
+                    .then(notificaciones => {
+                        notificaciones.forEach(notif => {
+                            // Limpiamos el mensaje para no mostrar el ID técnico al usuario
+                            let mensajeLimpio = notif.mensaje;
+                            const idMarker = "Cita Aprobada ID:";
+                            if (mensajeLimpio.includes(idMarker)) mensajeLimpio = mensajeLimpio.split(idMarker)[0].trim();
+                            mostrarToast(mensajeLimpio);
+                        });
+                    })
+                    .catch(error => console.error('Error al verificar notificaciones:', error));
+            }
+
+            // Iniciar la verificación solo si el usuario es jefe102
+            // Esperamos a que la info del vendedor cargue
+            setTimeout(() => {
+                const usuariosConNotificaciones = ['jefe102', 'analista106'];
+                if (usuariosConNotificaciones.includes(vendedorInfo.nombreUsuario)) {
+                    setInterval(verificarNotificaciones, 15000); // Verificar cada 15 segundos
+                }
+            }, 1000); // Pequeña espera para asegurar que vendedorInfo esté disponible
+            // --- FIN: Lógica para Notificaciones Toast ---
+        });
+    </script>
+}

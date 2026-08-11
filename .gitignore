@@ -1,0 +1,19 @@
+# Archivo de variables de entorno local
+.env
+
+# Archivos de configuración de desarrollo que no deben ir a producción
+appsettings.Development.json
+
+# Archivos de secretos de usuario (aunque no están en la carpeta del proyecto, es bueno tenerlo)
+secrets.json
+
+# Carpetas de compilación de Visual Studio
+[Bb]in/
+[Oo]bj/
+
+# Carpeta de configuración de Visual Studio
+.vs/
+
+# Archivos de usuario de Visual Studio
+*.user
+*.suo

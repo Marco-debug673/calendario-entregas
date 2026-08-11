@@ -1,0 +1,41 @@
+﻿@{
+    ViewData["Title"] = "Toyota Villahermosa";
+}
+ 
+<div class="min-vh-100 d-flex justify-content-center align-items-center">
+    <div class="col-12 col-md-10 col-lg-8 col-xl-6">
+        <div class="d-flex justify-content-center align-items-center mb-4">
+            <img src="~/Logo Horizontal Distribuidoras_Tab Positivo.png" alt="Logo Toyota" style="max-height: 100px; width: auto;" onerror="this.style.display='none'">
+        </div>
+        <div class="card shadow-lg border-0 bg-dark text-white">
+            <div class="card-body p-5 text-white">
+                <h2 class="mb-4 text-center fw-bold">Calendario de Entrega de Unidades Nuevas</h2>
+                <form id="formulario-sesion" method="post" asp-controller="Index" asp-action="Index">
+                    @Html.AntiForgeryToken()
+                    @if (ViewData["ErrorMessage"] != null)
+                    {
+                        <div class="alert alert-danger text-center" role="alert">@ViewData["ErrorMessage"]</div>
+                    }
+                    <div class="form-floating mb-3">
+                        <input type="text" class="form-control bg-white text-dark" id="username" name="username" placeholder="">
+                        <label for="username" class="text-dark">Usuario</label>
+                    </div>
+                    <div class="form-floating mb-4">
+                        <input type="password" class="form-control bg-white text-dark" id="password" name="password" placeholder="">
+                        <label for="password" class="text-dark">Contraseña</label>
+                    </div>
+                    <div class="d-grid mb-3">
+                        <button class="btn btn-light text-dark fw-bold" type="submit" id="loginBtn">Entrar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        // Añade el partial de validación para habilitar la validación del lado del cliente.
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

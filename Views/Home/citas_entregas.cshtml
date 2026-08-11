@@ -1,0 +1,244 @@
+@model IEnumerable<ToyotaUnidadesNuevasVentas.ViewModels.CitaEntregaViewModel>
+
+@using Microsoft.AspNetCore.Http
+@{
+    var nombreUsuario = Context.Session.GetString("NombreUsuario");
+}
+
+@{
+    ViewData["Title"] = "Toyota Villahermosa";
+}
+
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <img src="~/Logo Horizontal Distribuidoras_Tab Positivo.png" alt="Logo Toyota" style="max-height: 30px; width: auto;" onerror="this.style.display='none'">
+            <h2 class="d-inline-block align-middle ms-3">Citas de Entregas Programadas</h2>
+        </div>
+        <a asp-controller="Calendario" asp-action="Index" class="btn btn-dark text-white">Volver al Calendario</a>
+    </div>
+
+    <div class="card shadow-lg border border-dark">
+        <div class="card-body">
+            @if (Model.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover">
+                        <thead class="table-dark">
+                            <tr class="text-center">
+                                <th>Vendedor</th>
+                                <th>Nomenclatura</th>
+                                <th>Cliente</th>
+                                <th>Fecha</th>
+                                <th>Hora</th>
+                                <th>Código</th>
+                                <th>Modelo</th>
+                                <th>VIN</th>
+                                <th>Sala</th>
+                                @if (nombreUsuario == "jefe102")
+                                {
+                                    <th style="width: 15%;">Verificar unidad</th>
+                                    <th>Comentarios</th>
+                                }
+                                @if (nombreUsuario == "analista106")
+                                {
+                                    <th>Confirmar unidad</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var cita in Model)
+                            {
+                                <tr data-cita-id="@cita.IdDetalleUnidad">
+                                    <td>@cita.Vendedor</td>
+                                    <td>@cita.Nomenclatura</td>
+                                    <td>@cita.Cliente</td>
+                                    <td>@cita.Fecha.ToString("dd/MM/yyyy")</td>
+                                    <td>@cita.Hora.ToString("HH:mm")</td>
+                                    <td>@cita.Codigo</td>
+                                    <td>@cita.Modelo</td>
+                                    <td>@cita.VIN</td>
+                                    <td class="text-center">@cita.Sala</td>
+                                    @if (nombreUsuario == "jefe102")
+                                    {
+                                        <td class="text-center">
+                                            <div class="d-grid gap-2">
+                                                <button type="button" class="btn btn-dark text-white btn-aprobar">Aprobar</button>
+                                                <button type="button" class="btn btn-danger text-white btn-no-aprobar">No Aprobar</button>
+                                            </div>
+                                            <button type="button" class="btn btn-dark text-white btn-guardar-comentario mt-2" style="display: none;">Guardar Comentario</button>
+                                        </td>
+                                        <td>
+                                            <textarea class="form-control comentario-jefe" rows="2" placeholder="" disabled></textarea>
+                                        </td>
+                                    }
+                                    @if (nombreUsuario == "analista106")
+                                    {
+                                        <td class="text-center">
+                                            <div class="d-grid gap-2">
+                                                <button type="button" class="btn btn-dark text-white btn-aprobar">Confirmar entrega</button>
+                                            </div>
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info text-center" role="alert">No hay citas de entrega programadas.</div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Seleccionamos todos los botones de "No Aprobar"
+        const botonesNoAprobar = document.querySelectorAll('.btn-no-aprobar');
+
+        botonesNoAprobar.forEach(boton => {
+            boton.addEventListener('click', function () {
+                // 1. Encontrar la fila (tr) a la que pertenece el botón presionado
+                const fila = this.closest('tr');
+
+                // 2. Dentro de esa fila, encontrar el textarea de comentarios
+                const textarea = fila.querySelector('.comentario-jefe');
+
+                // 3. Habilitar el textarea y poner el foco en él para escribir
+                if (textarea) {
+                    textarea.disabled = false;
+                    textarea.focus();
+
+                    // Ocultar botones de Aprobar/No Aprobar
+                    fila.querySelector('.btn-aprobar').style.display = 'none';
+                    this.style.display = 'none';
+
+                    // Mostrar el botón de Guardar Comentario
+                    fila.querySelector('.btn-guardar-comentario').style.display = 'block';
+                }
+            });
+        });
+
+        // --- Lógica para el botón de Aprobar del Jefe ---
+        const botonesAprobarJefe = document.querySelectorAll('.btn-aprobar');
+        botonesAprobarJefe.forEach(boton => {
+            // Obtenemos el nombre de usuario de la sesión para usarlo en el script
+            const usuarioActual = "@nombreUsuario";
+            // Solo añadimos el evento si el usuario es el jefe y el botón es el suyo
+            if (usuarioActual === 'jefe102' && boton.textContent.trim() === 'Aprobar') {
+                boton.addEventListener('click', function () {
+                    const fila = this.closest('tr');
+                    const citaId = fila.dataset.citaId;
+
+                    if (!citaId) return;
+
+                    // Deshabilitamos los botones de la fila para evitar múltiples clics
+                    fila.querySelectorAll('button').forEach(b => b.disabled = true);
+                    this.textContent = 'Aprobado'; // Cambiamos el texto para dar feedback
+
+                    // Llamamos al nuevo endpoint para crear la notificación
+                    fetch(`/CitasEntregas/AprobarCita?id=${citaId}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (!data.success) {
+                            // Si algo falla, volvemos a habilitar los botones y mostramos un error
+                            fila.querySelectorAll('button').forEach(b => b.disabled = false);
+                            this.textContent = 'Aprobar';
+                            alert(data.message || 'Error al enviar la notificación.');
+                        }
+                    }).catch(err => console.error('Error en la petición de aprobación:', err));
+                });
+            }
+        });
+
+        // --- Lógica para el botón de Confirmar del Analista ---
+        const botonesConfirmarAnalista = document.querySelectorAll('.btn-aprobar');
+        botonesConfirmarAnalista.forEach(boton => {
+            const usuarioActual = "@nombreUsuario";
+            if (usuarioActual === 'analista106' && boton.textContent.trim() === 'Confirmar entrega') {
+                boton.addEventListener('click', function () {
+                    const fila = this.closest('tr');
+                    const citaId = fila.dataset.citaId;
+                    if (!citaId) return;
+
+                    this.disabled = true;
+                    this.textContent = 'Confirmando...';
+
+                    fetch(`/CitasEntregas/ConfirmarEntrega/${citaId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert(data.message);
+                            // La fila se elimina de la vista porque el controlador ya no la enviará en la próxima carga
+                            fila.remove();
+                        } else {
+                            alert(data.message || 'Error al confirmar la cita.');
+                            this.disabled = false;
+                            this.textContent = 'Confirmar entrega';
+                        }
+                    }).catch(err => console.error('Error en la petición de confirmación:', err));
+                });
+            }
+        });
+
+        // --- Lógica para el botón de Guardar Comentario del Jefe ---
+        const botonesGuardarComentario = document.querySelectorAll('.btn-guardar-comentario');
+        botonesGuardarComentario.forEach(boton => {
+            boton.addEventListener('click', function () {
+                const fila = this.closest('tr');
+                const citaId = fila.dataset.citaId;
+                const textarea = fila.querySelector('.comentario-jefe');
+                const comentario = textarea.value.trim();
+
+                if (!citaId || !textarea) return;
+
+                if (comentario === "") {
+                    alert("Por favor, escribe un comentario explicando el motivo del rechazo.");
+                    textarea.focus();
+                    return;
+                }
+
+                // Deshabilitar el botón para evitar múltiples clics
+                this.disabled = true;
+                this.textContent = 'Guardando...';
+
+                fetch(`/CitasEntregas/RechazarCita/${citaId}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ comentario: comentario })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(data.message);
+                        // Opcional: eliminar la fila de la tabla para dar feedback visual
+                        fila.remove();
+                    } else {
+                        alert(data.message || 'Error al guardar el comentario.');
+                        // Volver a habilitar el botón si falla
+                        this.disabled = false;
+                        this.textContent = 'Guardar Comentario';
+                    }
+                }).catch(err => {
+                    console.error('Error en la petición de rechazo:', err);
+                    alert('Error de conexión al intentar guardar el comentario.');
+                });
+            });
+        });
+    });
+</script>
+}
