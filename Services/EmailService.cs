@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Net;
-using System.Net.Mail;
 using System.Threading.Tasks;
+using MailKit.Net.Smtp;
+using MimeKit;
 
 namespace ToyotaUnidadesNuevasVentas.Services
 {
@@ -22,22 +22,27 @@ namespace ToyotaUnidadesNuevasVentas.Services
         {
             try
             {
-                var mailMessage = new MailMessage(
-                    from: new MailAddress(_smtpSettings.SenderEmail, _smtpSettings.SenderName),
-                    to: new MailAddress(toEmail)
-                );
-
+                // Usamos MimeMessage de MailKit en lugar de MailMessage
+                var mailMessage = new MimeMessage();
+                mailMessage.From.Add(new MailboxAddress(_smtpSettings.SenderName, _smtpSettings.SenderEmail));
+                mailMessage.To.Add(new MailboxAddress("", toEmail));
                 mailMessage.Subject = subject;
-                mailMessage.Body = message;
-                mailMessage.IsBodyHtml = true; // Puedes ponerlo en 'true' si envías HTML
 
-                using (var client = new SmtpClient(_smtpSettings.Server, _smtpSettings.Port))
+                var bodyBuilder = new BodyBuilder();
+                bodyBuilder.HtmlBody = message;
+                mailMessage.Body = bodyBuilder.ToMessageBody();
+
+                // Usamos SmtpClient de MailKit
+                using (var client = new SmtpClient()) // El constructor ya no necesita parámetros
                 {
-                    client.Credentials = new NetworkCredential(_smtpSettings.Username, _smtpSettings.Password);
-                    // Habilitar SSL solo si el servidor no es localhost (para que funcione con Smtp4dev)
-                    client.EnableSsl = _smtpSettings.Server.ToLower() != "localhost";
+                    // Conectamos de forma segura usando STARTTLS en el puerto 587
+                    await client.ConnectAsync(_smtpSettings.Server, _smtpSettings.Port, MailKit.Security.SecureSocketOptions.StartTls);
 
-                    await client.SendMailAsync(mailMessage);
+                    // Nos autenticamos con el usuario y la contraseña
+                    await client.AuthenticateAsync(_smtpSettings.Username, _smtpSettings.Password);
+
+                    await client.SendAsync(mailMessage);
+                    await client.DisconnectAsync(true);
                 }
                 _logger.LogInformation($"Correo enviado exitosamente a {toEmail}");
             }

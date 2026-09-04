@@ -33,7 +33,7 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
         {
             var nombreUsuario = HttpContext.Session.GetString("NombreUsuario");
             var query = _context.Detalle_Unidades_Nuevas.AsQueryable();
-            
+
             // --- Lógica para colorear eventos ---
             // 1. Obtenemos los IDs de las citas APROBADAS.
             const string idMarkerAprobada = "Cita Aprobada ID:";
@@ -41,7 +41,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .Where(n => n.mensaje.Contains(idMarkerAprobada))
                 .Select(n => n.mensaje)
                 .ToListAsync();
-            var idsAprobadasInt = idsCitasAprobadas.Select(msg => {
+            var idsAprobadasInt = idsCitasAprobadas.Select(msg =>
+            {
                 var markerIndex = msg.IndexOf(idMarkerAprobada);
                 if (markerIndex == -1) return -1;
                 var idStr = msg.Substring(markerIndex + idMarkerAprobada.Length).Trim();
@@ -54,7 +55,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .Where(n => n.mensaje.StartsWith(idMarkerRechazada))
                 .Select(n => n.mensaje)
                 .ToListAsync();
-            var idsRechazadasInt = idsCitasRechazadas.Select(msg => {
+            var idsRechazadasInt = idsCitasRechazadas.Select(msg =>
+            {
                 var idStr = msg.Split(':')[1]; // "Cita no aprobada ID:123: comentario" -> "123"
                 return int.TryParse(idStr, out int id) ? id : -1;
             }).ToHashSet();
@@ -65,7 +67,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .Where(n => n.mensaje.StartsWith(idMarkerConfirmada))
                 .Select(n => n.mensaje)
                 .ToListAsync();
-            var idsConfirmadasInt = idsCitasConfirmadas.Select(msg => {
+            var idsConfirmadasInt = idsCitasConfirmadas.Select(msg =>
+            {
                 var idStr = msg.Substring(idMarkerConfirmada.Length).Trim();
                 return int.TryParse(idStr, out int id) ? id : -1;
             }).ToHashSet();
@@ -76,7 +79,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .Where(n => n.mensaje.StartsWith(idMarkerCancelada))
                 .Select(n => n.mensaje)
                 .ToListAsync();
-            var idsCanceladasInt = idsCitasCanceladas.Select(msg => {
+            var idsCanceladasInt = idsCitasCanceladas.Select(msg =>
+            {
                 var idStr = msg.Split(':')[1]; // "Cita Cancelada ID:123: razon" -> "123"
                 return int.TryParse(idStr, out int id) ? id : -1;
             }).ToHashSet();
@@ -97,8 +101,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .ThenBy(d => d.Unidades_Nuevas.hora)
                 .Select(d => new
                 {
-                    // El título del evento combinará el nombre del cliente y el modelo de la unidad
-                    title = $"Sala {d.Unidades_Nuevas.sala}: {d.Clientes.nombre} - {d.Unidades_Nuevas.modelo_unidad}",
+                    // El título del evento combinará el folio, la sala, el cliente y el modelo de la unidad
+                    title = $"Folio #{d.id_detalle_unidades} - Sala {d.Unidades_Nuevas.sala}: {d.Clientes.nombre} - {d.Unidades_Nuevas.modelo_unidad}",
                     // La fecha de inicio combinará la fecha y la hora de la tabla unidades_nuevas
                     start = d.Unidades_Nuevas.fecha.ToDateTime(d.Unidades_Nuevas.hora),
                     // Se añade una hora de fin para que el evento dure 1 hora.
@@ -118,8 +122,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                                   "#000000",
                     display = "block",
                     // Añadimos propiedades extendidas para pasar datos personalizados al frontend.
-                    // En este caso, el ID del usuario que creó el evento.
-                    extendedProps = new { creatorId = d.id_usuario }
+                    // En este caso, el ID del usuario que creó el evento y el folio.
+                    extendedProps = new { creatorId = d.id_usuario, folio = d.id_detalle_unidades }
                 })
                 .ToListAsync();
 
@@ -197,7 +201,7 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             // Esto asegura que el selector siempre tenga opciones.
             // Puedes cambiar el '2' por el número de salas que tengas (ej. 5).
             var salas = Enumerable.Range(1, 2).Select(s => new { id = s, nombre = $"Sala {s}" });
-            
+
             return Json(salas);
         }
 
@@ -211,8 +215,11 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .Include(d => d.Unidades_Nuevas)
                 .Include(d => d.Clientes)
                 .Include(d => d.Usuario) // Incluimos la información del vendedor
-                .Select(d => new {
-                    unidad = new {
+                .Select(d => new
+                {
+                    folio = d.id_detalle_unidades,
+                    unidad = new
+                    {
                         fecha = d.Unidades_Nuevas.fecha.ToString("yyyy-MM-dd"),
                         hora = d.Unidades_Nuevas.hora.ToString("HH:mm"),
                         modelo = d.Unidades_Nuevas.modelo_unidad,
@@ -220,7 +227,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                         sala = d.Unidades_Nuevas.sala
                     },
                     cliente = d.Clientes,
-                    vendedor = new {
+                    vendedor = new
+                    {
                         nombreCompleto = $"{d.Usuario.nombre} {d.Usuario.apellido_paterno} {d.Usuario.apellido_materno}".Trim(),
                         idUsuario = d.Usuario.id_usuario // Necesitamos el ID del vendedor para buscar notificaciones
                     },
@@ -242,13 +250,6 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                 .OrderByDescending(n => n.fecha_creacion) // Obtener la más reciente si hay varias
                 .FirstOrDefaultAsync();
 
-            // if (rejectionNotification != null)
-            // {
-            //     // Extraer el comentario del mensaje
-            //     var messagePrefix = $"Cita no aprobada ID:{id}:";
-            //     rejectionComment = rejectionNotification.mensaje.Substring(messagePrefix.Length).Trim();
-            // }
-
             // Buscar si existe una notificación de cancelación para esta cita
             var cancellationNotification = await _context.Notificaciones
                 .Where(n => n.mensaje.StartsWith($"Cita Cancelada ID:{id}:"))
@@ -268,21 +269,32 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             bool isConfirmed = await _context.Notificaciones
                 .AnyAsync(n => n.mensaje == $"Cita Confirmada ID:{id}");
 
-            return Json(new {
+            bool isCancelled = cancellationNotification != null;
+
+            return Json(new
+            {
+                folio = detalle.folio,
                 detalle.unidad,
                 detalle.cliente,
                 detalle.vendedor,
                 rejectionComment, // Añadimos el comentario de rechazo al objeto JSON
                 cancellationReason, // Añadimos el motivo de cancelación
-                isConfirmed // Añadimos el estado de confirmación
+                isConfirmed, // Añadimos el estado de confirmación
+                isCancelled // Añadimos el estado de cancelación
             });
         }
-        
+
         // POST: /Calendario/CrearEntregaCompleta
         // Recibe los datos de la modal, crea el cliente, la unidad y el detalle en una transacción.
         [HttpPost]
         public async Task<IActionResult> CrearEntregaCompleta([FromBody] EntregaViewModel model)
         {
+            var nombreUsuario = HttpContext.Session.GetString("NombreUsuario");
+            if (nombreUsuario == "jefe103" || nombreUsuario == "jefe102" || nombreUsuario == "analista106")
+            {
+                return Json(new { success = false, message = "No tiene permiso para agendar citas de entrega." });
+            }
+
             // Validamos que los modelos anidados sean válidos
             if (!ModelState.IsValid)
             {
@@ -320,12 +332,12 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             {
                 return Json(new { success = false, message = "La sala seleccionada ya está ocupada en este horario. Por favor, seleccione otro horario u otra sala." });
             }
-             
+
             // Usamos una transacción para asegurar que todas las operaciones se completen o ninguna lo haga.
             using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                 try
-                {   
+                try
+                {
                     // --- Validación de Sesión de Usuario ---
                     var usuarioId = HttpContext.Session.GetInt32("UsuarioId");
                     if (usuarioId == null)
@@ -365,7 +377,7 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
 
                     if (jefe != null && vendedor != null && vendedor.nombre_usuario != "jefe102" && vendedor.nombre_usuario != "analista106")
                     {
-                        var mensajeNotificacion = $"{vendedor.nombre} {vendedor.apellido_paterno} ha agendado una nueva entrega.";
+                        var mensajeNotificacion = $"{vendedor.nombre} {vendedor.apellido_paterno} ha agendado una nueva entrega (Folio #{detalle.id_detalle_unidades}).";
 
                         // 1. Crear la notificación en la base de datos para la campanita
                         var notificacion = new Notificacion
@@ -378,29 +390,38 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                         _context.Notificaciones.Add(notificacion);
                         await _context.SaveChangesAsync(); // Guardamos la notificación
 
-                        // 2. Enviar el correo electrónico detallado si el jefe tiene uno
+                        // 2. Enviar el correo electrónico en segundo plano (no bloquea la respuesta al usuario)
                         if (!string.IsNullOrEmpty(jefe.correo_electronico))
                         {
-                            var subject = "Nueva Cita de Entrega Agendada";
+                            var subject = $"Nueva Cita de Entrega Agendada - Folio #{detalle.id_detalle_unidades}";
                             var body = $@"
                                 <h3>Nueva Cita Agendada para Aprobación</h3>
                                 <p><strong>El vendedor: </strong> {vendedor.nombre} {vendedor.apellido_paterno} {vendedor.apellido_materno} <strong>con nomenclatura: </strong>{vendedor.nombre_usuario}
                                 ha registrado una nueva cita en el calendario.</p>
                                 <hr>
+                                <p><strong>Folio:</strong> #{detalle.id_detalle_unidades}</p>
                                 <p><strong>Cliente:</strong> {nuevoCliente.nombre} {nuevoCliente.apellido_paterno} {nuevoCliente.apellido_materno}</p>
                                 <p><strong>Fecha:</strong> {nuevaUnidad.fecha:dd/MM/yyyy}</p>
                                 <p><strong>Hora:</strong> {nuevaUnidad.hora:hh:mm}</p>
                                 <p><strong>Unidad:</strong> {nuevaUnidad.modelo_unidad}</p>
                                 <p><strong>VIN:</strong> {nuevaUnidad.vin}</p>
+                                <p><strong>Sala de Entrega:</strong> {nuevaUnidad.sala}</p>
                                 <hr>
-                                <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
+                                <p><em>Este es un correo generado automáticamente por el sistema de Entrega de Unidades Nuevas Toyota.</em></p>";
 
-                            await _emailService.SendEmailAsync(jefe.correo_electronico, subject, body);
+                            _ = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    await _emailService.SendEmailAsync(jefe.correo_electronico, subject, body);
+                                }
+                                catch { }
+                            });
                         }
                     }
                     // --- FIN: Lógica de Notificación y Correo para el Jefe ---
 
-                    return Json(new { success = true, message = "Entrega programada correctamente." });
+                    return Json(new { success = true, message = $"Cita de entrega agendada correctamente con Folio #{detalle.id_detalle_unidades}.", folio = detalle.id_detalle_unidades });
                 }
                 catch (Exception ex)
                 {
@@ -515,8 +536,9 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                     // Esto hará que la cita vuelva a aparecer en la lista del analista.
                     _context.Notificaciones.Remove(notificacionConfirmacion);
 
-                    // 3. Buscamos al analista y al vendedor para los detalles de la notificación.
+                    // 3. Buscamos al analista, al vendedor y al jefe103 para los detalles de la notificación.
                     var analista = await _context.Usuarios.FirstOrDefaultAsync(u => u.nombre_usuario == "analista106");
+                    var jefe103 = await _context.Usuarios.FirstOrDefaultAsync(u => u.nombre_usuario == "jefe103");
                     var vendedor = await _context.Usuarios.FindAsync(usuarioId.Value);
                     var cliente = await _context.Clientes.FindAsync(detalle.id_cliente);
 
@@ -533,29 +555,46 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                         };
                         _context.Notificaciones.Add(notificacion);
 
-                        // 5. Enviar correo electrónico al analista.
-                        if (!string.IsNullOrEmpty(analista.correo_electronico))
+                        // 5. Enviar correo electrónico al analista y al jefe103 en segundo plano
+                        var subject = "Cita de Entrega Confirmada ha sido Reagendada";
+                        var body = $@"
+                            <h3>Cambio de Horario en Cita Confirmada</h3>
+                            <p>El vendedor: <strong>{vendedor.nombre} {vendedor.apellido_paterno}
+                            {vendedor.apellido_materno}</strong> con nomenclatura: <strong>{vendedor.nombre_usuario}</strong>
+                            ha modificado el horario de una cita de entrega que ya había sido confirmada.</p>
+                            <hr>
+                            <p><strong>Cliente:</strong> {cliente.nombre} {cliente.apellido_paterno} {cliente.apellido_materno} </p>
+                            <p><strong>Unidad:</strong> {detalle.Unidades_Nuevas.modelo_unidad}</p>
+                            <p><strong>Código:</strong> {detalle.Unidades_Nuevas.codigo}</p>
+                            <p><strong>VIN:</strong> {detalle.Unidades_Nuevas.vin}</p>
+                            <p><strong>Sala de Entrega:</strong> {detalle.Unidades_Nuevas.sala}</p>
+                            <hr>
+                            <p><strong>NUEVA FECHA:</strong> {detalle.Unidades_Nuevas.fecha:dd/MM/yyyy}</p>
+                            <p><strong>NUEVA HORA:</strong> {detalle.Unidades_Nuevas.hora:hh:mm}</p>
+                            <hr>
+                            <p>Por favor, toma nota de este cambio para la logística de la entrega.</p>
+                            <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
+
+                        _ = Task.Run(async () =>
                         {
-                            var subject = "Cita de Entrega Confirmada ha sido Reagendada";
-                            var body = $@"
-                                <h3>Cambio de Horario en Cita Confirmada</h3>
-                                <p>El vendedor: <strong>{vendedor.nombre} {vendedor.apellido_paterno}
-                                {vendedor.apellido_materno}</strong> con nomenclatura: <strong>{vendedor.nombre_usuario}</strong>
-                                ha modificado el horario de una cita de entrega que ya había sido confirmada.</p>
-                                <hr>
-                                <p><strong>Cliente:</strong> {cliente.nombre} {cliente.apellido_paterno} {cliente.apellido_materno} </p>
-                                <p><strong>Unidad:</strong> {detalle.Unidades_Nuevas.modelo_unidad}</p>
-                                <p><strong>Código:</strong> {detalle.Unidades_Nuevas.codigo}</p>
-                                <p><strong>VIN:</strong> {detalle.Unidades_Nuevas.vin}</p>
-                                <hr>
-                                <p><strong>NUEVA FECHA:</strong> {detalle.Unidades_Nuevas.fecha:dd/MM/yyyy}</p>
-                                <p><strong>NUEVA HORA:</strong> {detalle.Unidades_Nuevas.hora:hh:mm}</p>
-                                <hr>
-                                <p>Por favor, toma nota de este cambio para la logística de la entrega.</p>
-                                <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
-                            
-                            await _emailService.SendEmailAsync(analista.correo_electronico, subject, body);
-                        }
+                            if (!string.IsNullOrEmpty(analista.correo_electronico))
+                            {
+                                try
+                                {
+                                    await _emailService.SendEmailAsync(analista.correo_electronico, subject, body);
+                                }
+                                catch { }
+                            }
+
+                            if (jefe103 != null && !string.IsNullOrEmpty(jefe103.correo_electronico))
+                            {
+                                try
+                                {
+                                    await _emailService.SendEmailAsync(jefe103.correo_electronico, subject, body);
+                                }
+                                catch { }
+                            }
+                        });
 
                         await _context.SaveChangesAsync(); // Guardamos la nueva notificación y la eliminación de la antigua.
                     }
@@ -585,6 +624,14 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             if (model == null || string.IsNullOrWhiteSpace(model.Comentario))
             {
                 return BadRequest(new { success = false, message = "El motivo de la cancelación no puede estar vacío." });
+            }
+
+            // Validar si la cita ya estaba cancelada previamente
+            var yaCancelada = await _context.Notificaciones
+                .AnyAsync(n => n.mensaje.StartsWith($"Cita Cancelada ID:{id}:"));
+            if (yaCancelada)
+            {
+                return BadRequest(new { success = false, message = "Esta cita ya ha sido cancelada anteriormente." });
             }
 
             // 2. Encontrar el detalle de la cita.

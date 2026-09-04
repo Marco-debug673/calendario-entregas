@@ -26,6 +26,7 @@
                     <table class="table table-striped table-hover">
                         <thead class="table-dark">
                             <tr class="text-center">
+                                <th>Folio</th>
                                 <th>Vendedor</th>
                                 <th>Nomenclatura</th>
                                 <th>Cliente</th>
@@ -50,6 +51,7 @@
                             @foreach (var cita in Model)
                             {
                                 <tr data-cita-id="@cita.IdDetalleUnidad">
+                                    <td class="text-center fw-bold">#@cita.IdDetalleUnidad</td>
                                     <td>@cita.Vendedor</td>
                                     <td>@cita.Nomenclatura</td>
                                     <td>@cita.Cliente</td>

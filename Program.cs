@@ -6,10 +6,17 @@ DotNetEnv.Env.Load(); // Carga las variables de entorno desde el archivo .env
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Obtener la cadena de conexión desde appsettings.json
-var connectionString = builder.Configuration.GetConnectionString("ConexionSQL");
+// 1. Obtener la cadena de conexión (intenta appsettings y luego Variable de Entorno)
+var connectionString = builder.Configuration.GetConnectionString("ConexionSQL") 
+                       ?? Environment.GetEnvironmentVariable("ConexionSQL");
 
-// 2. Registrar el DbContext como un servicio, pasándole la cadena de conexión.
+// Validación explícita
+if (string.IsNullOrEmpty(connectionString))
+{
+    throw new InvalidOperationException("CRÍTICO: No se encontró la cadena de conexión 'ConexionSQL' ni en appsettings ni en variables de entorno.");
+}
+
+// 2. Registrar el DbContext con la cadena de conexión validada
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
@@ -17,16 +24,22 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddControllersWithViews();
 
 // Registrar la configuración SMTP
-builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("SmtpSettings"));
+builder.Configuration.GetSection("SmtpSettings")["Password"] = Environment.GetEnvironmentVariable("SmtpSettings__Password");
+builder.Services.Configure<SmtpSettings>(options => 
+{
+    builder.Configuration.GetSection("SmtpSettings").Bind(options);
+    // Sobrescribimos el puerto y habilitamos SSL para que funcione con smtp.live.com
+    options.Port = 587;
+});
 
 // Registrar el servicio de correo electrónico
 builder.Services.AddTransient<IEmailService, EmailService>();
 
-// --- 1. Añadir servicios de sesión ---
-builder.Services.AddDistributedMemoryCache(); // Almacenamiento en memoria para la sesión
+// --- Añadir servicios de sesión ---
+builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
-    options.IdleTimeout = TimeSpan.FromMinutes(30); // La sesión expira después de 30 minutos de inactividad
+    options.IdleTimeout = TimeSpan.FromMinutes(30);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
 });
@@ -37,17 +50,16 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles(); // Asegúrate de que esta línea esté presente
+app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthorization();
 
-// --- 2. Habilitar el middleware de sesión ---
+// --- Habilitar el middleware de sesión ---
 app.UseSession();
 
 app.MapControllerRoute(

@@ -37,7 +37,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                     .Select(n => n.mensaje)
                     .ToListAsync();
 
-                var idsCanceladasInt = idsCitasCanceladas.Select(msg => {
+                var idsCanceladasInt = idsCitasCanceladas.Select(msg =>
+                {
                     var idStr = msg.Split(':')[1]; // "Cita Cancelada ID:123:motivo" -> "123"
                     return int.TryParse(idStr, out int id) ? id : -1;
                 }).ToHashSet();
@@ -54,7 +55,8 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                     .ToListAsync();
 
                 // Convertimos los IDs de string a int
-                var idsAprobadasInt = idsCitasAprobadas.Select(msg => {
+                var idsAprobadasInt = idsCitasAprobadas.Select(msg =>
+                {
                     var markerIndex = msg.IndexOf(idMarker);
                     if (markerIndex == -1) return -1; // Si no encuentra el marcador, devuelve -1
 
@@ -156,26 +158,35 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             // 4. Enviar correo electrónico al analista (si tiene uno configurado)
             if (!string.IsNullOrEmpty(analista.correo_electronico))
             {
-                var subject = "Una cita de entrega ha sido aprobada";
+                var subject = $"Una cita de entrega ha sido aprobada - Folio #{cita.id_detalle_unidades}";
                 var body = $@"
                     <h3>Cita de Entrega Aprobada para Confirmación</h3>
                     <p>El usuario de <strong>Administración:</strong> {usuarioAprobador.nombre} {usuarioAprobador.apellido_paterno} {usuarioAprobador.apellido_materno}
                     con nomenclatura: <strong>{usuarioAprobador.nombre_usuario}</strong>
                     ha aprobado la siguiente cita y requiere tu confirmación para la entrega de la unidad.</p>
                     <hr>
+                    <p><strong>Folio:</strong> #{cita.id_detalle_unidades}</p>
                     <p><strong>Cliente:</strong> {cita.Clientes.nombre} {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno}</p>
                     <p><strong>Fecha:</strong> {cita.Unidades_Nuevas.fecha:dd/MM/yyyy}</p>
                     <p><strong>Hora:</strong> {cita.Unidades_Nuevas.hora:hh:mm}</p>
                     <p><strong>Unidad:</strong> {cita.Unidades_Nuevas.modelo_unidad}</p>
                     <p><strong>VIN:</strong> {cita.Unidades_Nuevas.vin}</p>
+                    <p><strong>Sala de Entrega:</strong> {cita.Unidades_Nuevas.sala}</p>
                     <p>Por favor, ingresa al sistema para confirmar y ver los detalles completos.</p>
                     <hr>
-                    <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
-                
-                await _emailService.SendEmailAsync(analista.correo_electronico, subject, body);
+                    <p><em>Este es un correo generado automáticamente por el sistema de Entrega de Unidades Nuevas Toyota.</em></p>";
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _emailService.SendEmailAsync(analista.correo_electronico, subject, body);
+                    }
+                    catch { }
+                });
             }
 
-            return Ok(new { success = true, message = "Notificación enviada al analista." });
+            return Ok(new { success = true, message = "Notificación enviada al Coordinador VDQI." });
         }
 
         // POST: /CitasEntregas/RechazarCita/{id}
@@ -230,9 +241,10 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             // --- Enviar correo electrónico al vendedor (si tiene uno) ---
             if (!string.IsNullOrEmpty(vendedor.correo_electronico))
             {
-                var subject = "Cita no aprobada";
+                var subject = $"Cita no aprobada - Folio #{cita.id_detalle_unidades}";
                 var body = $@"
                     <h3>Cita de entrega del vehículo no aprobada</h3>
+                    <p><strong>Folio:</strong> #{cita.id_detalle_unidades}</p>
                     <p>La cita de entrega con fecha {cita.Unidades_Nuevas.fecha:dd/MM/yyyy} y hora {cita.Unidades_Nuevas.hora:hh:mm}
                     para el cliente: <strong>{cita.Clientes.nombre} {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno}</strong>
                     no ha sido aprobada por el siguiente motivo:</p>
@@ -241,10 +253,18 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                     </blockquote>
                     <p>Código: <strong>{cita.Unidades_Nuevas.codigo}</strong>, Unidad: <strong>{cita.Unidades_Nuevas.modelo_unidad}</strong></p>
                     <p>VIN: <strong>{cita.Unidades_Nuevas.vin}</strong> </p>
+                    <p>Sala de Entrega: <strong>{cita.Unidades_Nuevas.sala}</strong> </p>
                     <p>Por favor, revisa la cita en el calendario para ver los detalles, realiza las correcciones necesarias y/o contacta a tu gerente.</p>
                     <hr>
-                    <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
-                await _emailService.SendEmailAsync(vendedor.correo_electronico, subject, body);
+                    <p><em>Este es un correo generado automáticamente por el sistema de Entrega de Unidades Nuevas Toyota.</em></p>";
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _emailService.SendEmailAsync(vendedor.correo_electronico, subject, body);
+                    }
+                    catch { }
+                });
             }
 
             return Ok(new { success = true, message = "Notificación de rechazo enviada al vendedor." });
@@ -315,12 +335,19 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
                     <p>El vendedor <strong>{vendedor.nombre} {vendedor.apellido_paterno} {vendedor.apellido_materno}</strong>
                     ha corregido y reenviado la cita para el cliente <strong>{cita.Clientes.nombre} {cita.Clientes.apellido_paterno}
                     {cita.Clientes.apellido_materno}</strong> con fecha: {cita.Unidades_Nuevas.fecha:dd/MM/yyyy} y hora: {cita.Unidades_Nuevas.hora:hh:mm}
-                    para la unidad: <strong>{cita.Unidades_Nuevas.modelo_unidad}</strong> con código: <strong>{cita.Unidades_Nuevas.codigo}</strong>
-                    y VIN: <strong>{cita.Unidades_Nuevas.vin}</strong>.</p>
+                    para la unidad: <strong>{cita.Unidades_Nuevas.modelo_unidad}</strong> con código: <strong>{cita.Unidades_Nuevas.codigo},</strong>
+                    VIN: <strong>{cita.Unidades_Nuevas.vin} </strong> y Sala de Entrega: <strong>{cita.Unidades_Nuevas.sala} </strong>.</p>
                     <p>Por favor, ingresa al sistema en la sección de 'Citas de Entregas' para revisarla y aprobarla.</p>
                     <hr>
-                    <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
-                await _emailService.SendEmailAsync(jefe.correo_electronico, subject, body);
+                    <p><em>Este es un correo generado automáticamente por el sistema de Entrega de Unidades Nuevas Toyota.</em></p>";
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _emailService.SendEmailAsync(jefe.correo_electronico, subject, body);
+                    }
+                    catch { }
+                });
             }
 
             return Ok(new { success = true, message = "La cita ha sido reenviada para su aprobación." });
@@ -355,9 +382,10 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
             }
 
             var vendedor = cita.Usuario;
+            var jefe103 = await _context.Usuarios.FirstOrDefaultAsync(u => u.nombre_usuario == "jefe103");
 
             // 3. Crear notificación para el vendedor
-            var mensajeNotificacionVendedor = $"La cita de entrega para {cita.Clientes.nombre} {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno} ha sido confirmada por el usuario: {cita.Usuario.nombre} {cita.Usuario.apellido_paterno} {cita.Usuario.apellido_materno} con nomenclatura: {cita.Usuario.nombre_usuario}.";
+            var mensajeNotificacionVendedor = $"La cita de entrega para el cliente: {cita.Clientes.nombre} {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno} ha sido confirmada por el Coordinador VDQI.";
             var notificacionVendedor = new Notificacion
             {
                 mensaje = mensajeNotificacionVendedor,
@@ -379,27 +407,45 @@ namespace ToyotaUnidadesNuevasVentas.Controllers
 
             await _context.SaveChangesAsync();
 
-            // 5. Enviar correo al vendedor
-            if (!string.IsNullOrEmpty(vendedor.correo_electronico))
+            // 5. Enviar correo al vendedor y al jefe103
+            var subject = $"¡Cita de Entrega Confirmada! - Folio #{cita.id_detalle_unidades}";
+            var body = $@"
+                <h3>Cita de Entrega Confirmada</h3>
+                <p>¡Buenas noticias! La cita de entrega para el cliente: <strong>{cita.Clientes.nombre}
+                {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno}</strong> ha sido
+                confirmada por el usuario: {analista.nombre} {analista.apellido_paterno}
+                {analista.apellido_materno} con nomenclatura: {analista.nombre_usuario}.</p>
+                <hr>
+                <p><strong>Folio:</strong> #{cita.id_detalle_unidades}</p>
+                <p><strong>Fecha:</strong> {cita.Unidades_Nuevas.fecha:dd/MM/yyyy}</p>
+                <p><strong>Hora:</strong> {cita.Unidades_Nuevas.hora:hh:mm}</p>
+                <p><strong>Unidad:</strong> {cita.Unidades_Nuevas.modelo_unidad}</p>
+                <p><strong>Código:</strong> {cita.Unidades_Nuevas.codigo}</p>
+                <p><strong>VIN:</strong> {cita.Unidades_Nuevas.vin}</p>
+                <p><strong>Sala de Entrega:</strong> {cita.Unidades_Nuevas.sala}</p>
+                <hr>
+                <p>Todo está listo para la entrega. Por favor, asegúrate de que el cliente esté informado.</p>
+                <p><em>Este es un correo generado automáticamente por el sistema de Entrega de Unidades Nuevas Toyota.</em></p>";
+            _ = Task.Run(async () =>
             {
-                var subject = "¡Cita de Entrega Confirmada!";
-                var body = $@"
-                    <h3>Cita de Entrega Confirmada</h3>
-                    <p>¡Buenas noticias! La cita de entrega para el cliente: <strong>{cita.Clientes.nombre} 
-                    {cita.Clientes.apellido_paterno} {cita.Clientes.apellido_materno}</strong> ha sido 
-                    confirmada por el usuario: {cita.Usuario.nombre} {cita.Usuario.apellido_paterno}
-                    {cita.Usuario.apellido_materno} con nomenclatura: {cita.Usuario.nombre_usuario}.</p>
-                    <hr>
-                    <p><strong>Fecha:</strong> {cita.Unidades_Nuevas.fecha:dd/MM/yyyy}</p>
-                    <p><strong>Hora:</strong> {cita.Unidades_Nuevas.hora:hh:mm}</p>
-                    <p><strong>Unidad:</strong> {cita.Unidades_Nuevas.modelo_unidad}</p>
-                    <p><strong>Código:</strong> {cita.Unidades_Nuevas.codigo}</p>
-                    <p><strong>VIN:</strong> {cita.Unidades_Nuevas.vin}</p>
-                    <hr>
-                    <p>Todo está listo para la entrega. Por favor, asegúrate de que el cliente esté informado.</p>
-                    <p><em>Este es un correo generado automáticamente por el sistema de Citas Toyota.</em></p>";
-                await _emailService.SendEmailAsync(vendedor.correo_electronico, subject, body);
-            }
+                if (!string.IsNullOrEmpty(vendedor.correo_electronico))
+                {
+                    try
+                    {
+                        await _emailService.SendEmailAsync(vendedor.correo_electronico, subject, body);
+                    }
+                    catch { }
+                }
+
+                if (jefe103 != null && !string.IsNullOrEmpty(jefe103.correo_electronico))
+                {
+                    try
+                    {
+                        await _emailService.SendEmailAsync(jefe103.correo_electronico, subject, body);
+                    }
+                    catch { }
+                }
+            });
 
             return Ok(new { success = true, message = "Cita confirmada. Se ha notificado al vendedor." });
         }

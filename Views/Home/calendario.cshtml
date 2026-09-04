@@ -205,7 +205,7 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <div class="form-floating">
-                                <input type="text" class="form-control" id="vin" name="vin" placeholder="" maxlength="17" 
+                                <input type="text" class="form-control" id="vin" name="vin" placeholder="" maxlength="17"
                                 style="text-transform> uppercase">
                                 <label for="vin">VIN</label>
                             </div>
@@ -347,7 +347,7 @@
                 initialView: 'dayGridMonth', // Vista inicial
                 locale: 'es', // Idioma en español
                 navLinks: true, // Permite hacer clic en los días/semanas para navegar
-                selectable: true, // Permite seleccionar fechas/horas
+                selectable: @(new[] { "jefe103", "jefe102", "analista106" }.Contains(nombreUsuario) ? "false" : "true"), // No permite seleccionar fechas/horas a jefe103, jefe102 y analista106
                 editable: false, // Deshabilitamos arrastrar y soltar
                 dayMaxEvents: true, // Muestra un "+n" si hay muchos eventos
 
@@ -380,6 +380,23 @@
 
                 // --- Carga de eventos desde la base de datos ---
                 events: '/Calendario/GetEventos',
+
+                // --- Configuración de vistas ---
+                views: {
+                    dayGridMonth: {
+                        displayEventTime: false // No muestra la hora en la vista de mes para que solo se vea el folio
+                    }
+                },
+
+                // --- Personalización del contenido del evento según la vista ---
+                eventContent: function (arg) {
+                    if (arg.view.type === 'dayGridMonth') {
+                        const folio = arg.event.extendedProps.folio || arg.event.id;
+                        return {
+                            html: `<div class="fc-event-main-frame text-truncate" style="padding: 1px 4px;"><span class="fc-event-title fw-bold">Folio #${folio}</span></div>`
+                        };
+                    }
+                },
 
                 // --- Se ejecuta después de que cada celda de día se renderiza ---
                 dayCellDidMount: function(info) {
@@ -429,6 +446,11 @@
 
                 // --- Acción al seleccionar una fecha/hora ---
                 select: function (info) {
+                    const usuariosBloqueados = ['jefe103', 'jefe102', 'analista106'];
+                    if (usuariosBloqueados.includes("@nombreUsuario")) {
+                        return;
+                    }
+
                     // Limpiar formulario y errores previos
                     document.getElementById('formNuevoEvento').reset();
                     document.getElementById('errorModal').style.display = 'none';
@@ -483,6 +505,12 @@
                     const btnEditar = document.getElementById('btnEditar');
                     const btnCancelarCita = document.getElementById('btnCancelarCita');
                     const btnGuardarCambios = document.getElementById('btnGuardarCambios');
+                    // Resetear estado del botón de cancelar
+                    btnCancelarCita.disabled = false;
+                    btnCancelarCita.classList.remove('disabled');
+                    btnCancelarCita.innerText = 'Cancelar Cita';
+                    btnCancelarCita.title = '';
+
                     if (creatorId === currentUserId) {
                         // Ocultar el botón de guardar por defecto
                         document.getElementById('btnGuardar').style.display = 'none';
@@ -503,12 +531,14 @@
                     document.getElementById('btnNoAprobarJefe').style.display = 'none';
                     document.getElementById('btnGuardarComentarioJefe').style.display = 'none';
 
-
                     // Cargar detalles del evento
                     fetch(`/Calendario/GetDetalleEntrega?id=${eventoId}`)
                         .then(response => response.json())
                         .then(data => {
+                            const isCancelled = data.isCancelled || !!data.cancellationReason;
+
                             const contenido = `
+                                <p><strong>Folio:</strong> #${data.folio || eventoId}</p>
                                 <p><strong>Vendedor:</strong> ${data.vendedor.nombreCompleto}</p>
                                 <hr>
                                 <p><strong>Cliente:</strong> ${data.cliente.nombre} ${data.cliente.apellido_paterno} ${data.cliente.apellido_materno}</p>
@@ -523,8 +553,27 @@
                             `;
                             document.getElementById('detalleContenido').innerHTML = contenido;
 
+                            // Si la cita ya fue cancelada, deshabilitamos el botón de cancelar y ocultamos edición
+                            if (isCancelled) {
+                                if (creatorId === currentUserId) {
+                                    btnCancelarCita.disabled = true;
+                                    btnCancelarCita.classList.add('disabled');
+                                    btnCancelarCita.innerText = 'Cita Cancelada';
+                                    btnCancelarCita.title = 'Esta cita ya fue cancelada.';
+                                    btnEditar.style.display = 'none';
+                                }
+                            } else {
+                                if (creatorId === currentUserId) {
+                                    btnCancelarCita.disabled = false;
+                                    btnCancelarCita.classList.remove('disabled');
+                                    btnCancelarCita.innerText = 'Cancelar Cita';
+                                    btnCancelarCita.title = '';
+                                    btnEditar.style.display = 'inline-block';
+                                }
+                            }
+
                             // --- Lógica para mostrar el botón de "Guardar" (Reenviar) ---
-                            if (data.rejectionComment && creatorId === currentUserId) {
+                            if (data.rejectionComment && creatorId === currentUserId && !isCancelled) {
                                 const btnGuardar = document.getElementById('btnGuardar');
                                 btnGuardar.style.display = 'inline-block';
                                 btnGuardar.dataset.eventoId = eventoId; // Guardamos el ID para usarlo
@@ -532,7 +581,7 @@
 
                             // --- Lógica para mostrar el botón de "Confirmar" del Analista ---
                             const btnConfirmar = document.getElementById('btnConfirmar');
-                            if ("@nombreUsuario" === "analista106" && !data.isConfirmed) {
+                            if ("@nombreUsuario" === "analista106" && !data.isConfirmed && !isCancelled) {
                                 btnConfirmar.style.display = 'inline-block';
                                 btnConfirmar.dataset.eventoId = eventoId;
                             } else {
@@ -543,7 +592,7 @@
                             // --- Lógica para mostrar botones de "Aprobar/No Aprobar" del Jefe ---
                             // Una cita está pendiente si su color es negro (recién creada)
                             // o gris (reenviada después de un rechazo).
-                            const esPendienteDeAprobacion = info.event.backgroundColor === '#000000' || info.event.backgroundColor === '#6c757d';
+                            const esPendienteDeAprobacion = (info.event.backgroundColor === '#000000' || info.event.backgroundColor === '#6c757d') && !isCancelled;
                             if ("@nombreUsuario" === "jefe102" && esPendienteDeAprobacion) {
                                 const btnAprobarJefe = document.getElementById('btnAprobarJefe');
                                 const btnNoAprobarJefe = document.getElementById('btnNoAprobarJefe');
@@ -764,6 +813,11 @@
                     return;
                 }
 
+                var btnGuardar = this;
+                btnGuardar.disabled = true;
+                var originalText = btnGuardar.textContent;
+                btnGuardar.textContent = 'Guardando...';
+
                 // Creamos un objeto que coincida con la estructura del ViewModel que espera el controlador
                 var entregaCompleta = {
                     Unidad: {
@@ -786,7 +840,6 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        // Si usas AntiForgeryToken, necesitarías añadir el token aquí
                     },
                     body: JSON.stringify(entregaCompleta)
                 })
@@ -794,10 +847,9 @@
                 .then(data => {
                     if (data.success) {
                         eventoModal.hide(); // Ocultar modal
-                        calendar.refetchEvents(); // Recargar los eventos (esto re-ejecutará dayCellDidMount)
+                        calendar.refetchEvents(); // Recargar los eventos
                         cargarUnidadesDisponibles(); // Volver a cargar la lista de unidades disponibles
-                        // La lógica de notificación ahora se maneja en el backend.
-                        // Opcional: Mostrar una notificación de éxito
+                        alert(data.message || `Cita agendada correctamente con el Folio #${data.folio}`);
                     } else {
                         // Mostrar error en la modal
                         var errorDiv = document.getElementById('errorModal');
@@ -810,6 +862,10 @@
                     var errorDiv = document.getElementById('errorModal');
                     errorDiv.innerText = 'Error de conexión con el servidor.';
                     errorDiv.style.display = 'block';
+                })
+                .finally(() => {
+                    btnGuardar.disabled = false;
+                    btnGuardar.textContent = originalText;
                 });
             });
 
@@ -938,7 +994,7 @@
                     this.textContent = 'Guardar Comentario';
                 });
             });
-            
+
             // --- INICIO: Lógica para Notificaciones Toast ---
             // Función para enviar una notificación al servidor
             function enviarNotificacion(mensaje, usuarioDestinoId) {

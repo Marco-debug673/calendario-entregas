@@ -17,3 +17,6 @@ secrets.json
 # Archivos de usuario de Visual Studio
 *.user
 *.suo
+
+# Carpeta de publicación (output de dotnet publish)
+[Pp]ublish/
